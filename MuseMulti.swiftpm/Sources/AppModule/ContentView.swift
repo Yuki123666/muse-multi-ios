@@ -319,17 +319,8 @@ struct ContentView: View {
                 HStack(spacing: 12) {
                     ZStack {
                         Circle().fill(color.opacity(0.16))
-                        if let avatar = quota?.avatarURL, let url = URL(string: avatar) {
-                            AsyncImage(url: url) { image in
-                                image.resizable().scaledToFill()
-                            } placeholder: {
-                                Image(systemName: "person.fill").foregroundStyle(color)
-                            }
-                            .clipShape(Circle())
-                        } else {
-                            Image(systemName: "person.fill")
-                                .foregroundStyle(color)
-                        }
+                        Image(systemName: "person.fill")
+                            .foregroundStyle(color)
                     }
                     .frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 2) {
