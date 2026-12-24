@@ -145,10 +145,18 @@ final class QuotaStore: ObservableObject {
         request.setValue("https://muse.ai", forHTTPHeaderField: "Origin")
         request.setValue("https://muse.ai/", forHTTPHeaderField: "Referer")
         request.setValue(
-            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
-                + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
             forHTTPHeaderField: "User-Agent"
         )
+        request.setValue(
+            "\"Chromium\";v=\"136\", \"Google Chrome\";v=\"136\", \"Not.A/Brand\";v=\"99\"",
+            forHTTPHeaderField: "sec-ch-ua")
+        request.setValue("?0", forHTTPHeaderField: "sec-ch-ua-mobile")
+        request.setValue("\"macOS\"", forHTTPHeaderField: "sec-ch-ua-platform")
+        request.setValue("same-origin", forHTTPHeaderField: "sec-fetch-site")
+        request.setValue("cors", forHTTPHeaderField: "sec-fetch-mode")
+        request.setValue("empty", forHTTPHeaderField: "sec-fetch-dest")
         return request
     }
 
