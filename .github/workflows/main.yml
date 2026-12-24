@@ -1,4 +1,7 @@
 name: Build unsigned IPA
+concurrency:
+  group: build-ipa
+  cancel-in-progress: true
 
 on:
   workflow_dispatch:
@@ -7,7 +10,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Show Xcode version
