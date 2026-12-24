@@ -135,6 +135,10 @@ struct WebViewContainer: UIViewRepresentable {
 }
 
 // MARK: - Main view
+// Layout follows the account-card pattern used by multi-account tools
+// (e.g. 叠号): an account list with quota cards first, tap a card to
+// enter that account's full-screen web session, slim top bar + capsule
+// switcher inside. Native SwiftUI, follows system light/dark.
 
 struct ContentView: View {
     @StateObject private var store = WebViewStore()
@@ -143,9 +147,12 @@ struct ContentView: View {
     @State private var showingQuotaDetail = false
     @State private var accounts: [Account] = []
     @State private var selectedID: UUID?
+    @State private var inChat = false
     @State private var showingRename = false
     @State private var renameText = ""
+    @State private var renameTargetID: UUID?
     @State private var showingDeleteConfirm = false
+    @State private var deleteTargetID: UUID?
 
     private let accountsKey = "musemulti.accounts.v1"
     private let selectedKey = "musemulti.selected.v1"
@@ -155,7 +162,6 @@ struct ContentView: View {
         accounts.first { $0.id == selectedID } ?? accounts.first
     }
 
-    /// Feature 3 (sorting): optionally order the switcher bar by quota.
     private var displayedAccounts: [Account] {
         guard sortByQuota else { return accounts }
         return accounts.sorted {
@@ -164,7 +170,6 @@ struct ContentView: View {
         }
     }
 
-    /// Feature 3 (smart switch): jump to the account with most quota left.
     private func smartSwitch() {
         let ranked = accounts
             .compactMap { account -> (Account, Double)? in
@@ -175,72 +180,263 @@ struct ContentView: View {
             .sorted { $0.1 > $1.1 }
         if let best = ranked.first {
             selectedID = best.0.id
+            inChat = true
             saveAccounts()
         }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            toolbar
-            Divider()
-            if let account = selectedAccount {
-                WebViewContainer(webView: store.webView(for: account))
-                    .id(account.id)
+        Group {
+            if inChat, let account = selectedAccount {
+                chatView(account: account)
             } else {
-                Spacer()
-                Text("暂无账号")
-                    .foregroundStyle(.secondary)
-                Spacer()
+                accountList
             }
-            Divider()
-            accountBar
         }
         .onAppear {
             loadAccounts()
             store.onPageFinished = { accountID in
-                // A finished page load may mean a fresh login; recheck quota.
                 if let account = accounts.first(where: { $0.id == accountID }) {
                     Task { await quotaStore.refresh(account: account) }
                 }
             }
             Task { await quotaStore.refreshAll(accounts: accounts) }
         }
-        .sheet(isPresented: $showingQuotaDetail) {
-            quotaDetailSheet
-        }
+        .sheet(isPresented: $showingQuotaDetail) { quotaDetailSheet }
         .alert("重命名账号", isPresented: $showingRename) {
             TextField("名称", text: $renameText)
             Button("取消", role: .cancel) {}
-            Button("保存") { renameSelected() }
+            Button("保存") { renameTarget() }
         }
         .confirmationDialog(
             "删除这个账号？",
             isPresented: $showingDeleteConfirm,
             titleVisibility: .visible
         ) {
-            Button("删除账号和它的登录数据", role: .destructive) { deleteSelected() }
+            Button("删除账号和它的登录数据", role: .destructive) { deleteTarget() }
             Button("取消", role: .cancel) {}
         } message: {
             Text("只删本机这个账号的登录状态，不影响 Muse 账号本身。")
         }
     }
 
-    // MARK: Toolbar
+    // MARK: Account list (home)
 
-    private var toolbar: some View {
-        HStack(spacing: 16) {
-            if let account = selectedAccount {
-                Circle()
-                    .fill(accountColors[account.colorIndex % accountColors.count])
-                    .frame(width: 10, height: 10)
+    private var accountList: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    smartSwitchBanner
+                    ForEach(displayedAccounts) { account in
+                        accountCard(account)
+                    }
+                    addCard
+                }
+                .padding(16)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Muse 账号")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        Task { await quotaStore.refreshAll(accounts: accounts) }
+                    } label: {
+                        if quotaStore.isRefreshing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                    .accessibilityLabel("刷新额度")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle(isOn: $sortByQuota) {
+                            Label("按额度排序", systemImage: "arrow.up.arrow.down")
+                        }
+                        .onChange(of: sortByQuota) { _, _ in saveAccounts() }
+                        Button {
+                            showingQuotaDetail = true
+                        } label: {
+                            Label("额度详情", systemImage: "chart.bar")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+            .refreshable {
+                await quotaStore.refreshAll(accounts: accounts)
+            }
+        }
+    }
+
+    private var smartSwitchBanner: some View {
+        Button {
+            smartSwitch()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "bolt.fill")
+                    .font(.title3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("智能切号")
+                        .font(.headline)
+                    Text("进入额度最多的账号")
+                        .font(.caption)
+                        .opacity(0.85)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .opacity(0.8)
+            }
+            .foregroundStyle(.white)
+            .padding(16)
+            .background(
+                LinearGradient(
+                    colors: [.blue, .indigo],
+                    startPoint: .leading, endPoint: .trailing)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func accountCard(_ account: Account) -> some View {
+        let quota = quotaStore.quota(for: account.id)
+        let color = accountColors[account.colorIndex % accountColors.count]
+        return Button {
+            selectedID = account.id
+            inChat = true
+            saveAccounts()
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle().fill(color.opacity(0.16))
+                        Image(systemName: "person.fill")
+                            .foregroundStyle(color)
+                    }
+                    .frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(account.name)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        Text(quota?.planLabel ?? (quota?.notLoggedIn == true ? "未登录" : "Muse"))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(quota?.capsuleText ?? "未查询")
+                        .font(.headline)
+                        .foregroundStyle(
+                            quota?.isDepleted == true ? Color.red : Color.blue)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                if let remaining = quota?.remainingPercent, quota?.isUnlimited != true {
+                    ProgressView(value: remaining, total: 100)
+                        .tint(remaining < 15 ? .red : color)
+                }
+                HStack(spacing: 8) {
+                    if let reset = quota?.resetLabel {
+                        Text(reset)
+                    } else if let resetsAt = quota?.resetsAt {
+                        Text("\(resetsAt.formatted(.dateTime.month().day())) 重置")
+                    } else if quota?.notLoggedIn == true {
+                        Text("点按进入登录")
+                    }
+                    Spacer()
+                    if let balance = quota?.topupBalance, balance > 0 {
+                        Text("额外额度 \(Int(balance))")
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.blue.opacity(0.12))
+                            .clipShape(Capsule())
+                            .foregroundStyle(.blue)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                renameTargetID = account.id
+                renameText = account.name
+                showingRename = true
+            } label: {
+                Label("重命名", systemImage: "pencil")
+            }
+            Button(role: .destructive) {
+                deleteTargetID = account.id
+                showingDeleteConfirm = true
+            } label: {
+                Label("删除账号", systemImage: "trash")
+            }
+        }
+    }
+
+    private var addCard: some View {
+        Button {
+            addAccount()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "plus.circle.fill")
+                Text("新增账号")
+                    .font(.headline)
+            }
+            .foregroundStyle(.blue)
+            .frame(maxWidth: .infinity)
+            .padding(16)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Chat (web session)
+
+    private func chatView(account: Account) -> some View {
+        VStack(spacing: 0) {
+            chatTopBar(account: account)
+            Divider()
+            WebViewContainer(webView: store.webView(for: account))
+                .id(account.id)
+            Divider()
+            accountBar
+        }
+    }
+
+    private func chatTopBar(account: Account) -> some View {
+        HStack(spacing: 14) {
+            Button {
+                inChat = false
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "chevron.left")
+                        .font(.subheadline.weight(.semibold))
+                    Text("账号")
+                }
+            }
+            VStack(alignment: .leading, spacing: 1) {
                 Text(account.name)
                     .font(.headline)
                     .lineLimit(1)
+                if let quota = quotaStore.quota(for: account.id) {
+                    Text(quota.capsuleText)
+                        .font(.caption2)
+                        .foregroundStyle(quota.isDepleted ? .red : .secondary)
+                }
             }
             Spacer()
             if store.isLoading {
-                ProgressView()
-                    .controlSize(.small)
+                ProgressView().controlSize(.small)
             }
             Button {
                 smartSwitch()
@@ -249,35 +445,21 @@ struct ContentView: View {
             }
             .accessibilityLabel("智能切号")
             Button {
-                Task { await quotaStore.refreshAll(accounts: accounts) }
-            } label: {
-                if quotaStore.isRefreshing {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "gauge.with.needle")
-                }
-            }
-            .accessibilityLabel("刷新额度")
-            Button {
-                selectedAccount.map { store.webView(for: $0).goBack() }
-            } label: {
-                Image(systemName: "chevron.left")
-            }
-            Button {
-                selectedAccount.map { store.webView(for: $0).goForward() }
-            } label: {
-                Image(systemName: "chevron.right")
-            }
-            Button {
-                selectedAccount.map { store.webView(for: $0).reload() }
+                store.webView(for: account).reload()
             } label: {
                 Image(systemName: "arrow.clockwise")
             }
+            .accessibilityLabel("刷新页面")
             Menu {
                 Button {
                     showingQuotaDetail = true
                 } label: {
                     Label("额度详情", systemImage: "chart.bar")
+                }
+                Button {
+                    Task { await quotaStore.refreshAll(accounts: accounts) }
+                } label: {
+                    Label("刷新额度", systemImage: "gauge.with.needle")
                 }
                 Toggle(isOn: $sortByQuota) {
                     Label("按额度排序", systemImage: "arrow.up.arrow.down")
@@ -285,14 +467,14 @@ struct ContentView: View {
                 .onChange(of: sortByQuota) { _, _ in saveAccounts() }
                 Divider()
                 Button {
-                    renameText = selectedAccount?.name ?? ""
+                    renameTargetID = account.id
+                    renameText = account.name
                     showingRename = true
                 } label: {
                     Label("重命名", systemImage: "pencil")
                 }
                 Button {
-                    if let account = selectedAccount,
-                       let url = URL(string: "https://muse.ai") {
+                    if let url = URL(string: "https://muse.ai") {
                         store.webView(for: account).load(URLRequest(url: url))
                     }
                 } label: {
@@ -300,6 +482,7 @@ struct ContentView: View {
                 }
                 Divider()
                 Button(role: .destructive) {
+                    deleteTargetID = account.id
                     showingDeleteConfirm = true
                 } label: {
                     Label("删除这个账号", systemImage: "trash")
@@ -311,8 +494,6 @@ struct ContentView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
     }
-
-    // MARK: Account switcher bar
 
     private var accountBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -348,24 +529,13 @@ struct ContentView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Button {
-                    addAccount()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Color.secondary.opacity(0.12))
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
     }
 
-    // MARK: Quota detail (feature 2)
+    // MARK: Quota detail
 
     private var quotaDetailSheet: some View {
         NavigationStack {
@@ -428,20 +598,24 @@ struct ContentView: View {
         saveAccounts()
     }
 
-    private func renameSelected() {
+    private func renameTarget() {
         let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty,
-              let index = accounts.firstIndex(where: { $0.id == selectedAccount?.id })
+              let index = accounts.firstIndex(where: { $0.id == renameTargetID })
         else { return }
         accounts[index].name = name
         saveAccounts()
     }
 
-    private func deleteSelected() {
-        guard let account = selectedAccount else { return }
+    private func deleteTarget() {
+        guard let id = deleteTargetID,
+              let account = accounts.first(where: { $0.id == id }) else { return }
         store.discard(accountID: account.id)
         accounts.removeAll { $0.id == account.id }
-        selectedID = accounts.first?.id
+        if selectedID == account.id {
+            selectedID = accounts.first?.id
+            inChat = false
+        }
         saveAccounts()
     }
 
