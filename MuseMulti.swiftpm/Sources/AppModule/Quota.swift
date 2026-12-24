@@ -19,6 +19,7 @@ struct QuotaInfo: Equatable {
     /// Short human-readable failure reason, nil on success.
     var error: String?
     var fetchedAt: Date?
+    var avatarURL: String?
 
     /// Score used by smart switch / sorting (feature 3). Higher is better.
     var score: Double {
@@ -182,7 +183,9 @@ final class QuotaStore: ObservableObject {
           },
           body: '[{"includeAgreement":true}]'
         });
-        return 'ID:' + actionId + ' STATUS:' + resp.status + ' ' + (await resp.text());
+        const imgs = [...document.querySelectorAll('img')].map(i => i.src).filter(Boolean);
+        const avatar = imgs.find(u => u.includes('avatar')) || imgs[0] || '';
+        return 'AVATAR:' + avatar + ' ID:' + actionId + ' STATUS:' + resp.status + ' ' + (await resp.text());
         } catch (e) { return 'JSERR:' + (e && e.message ? e.message : String(e)); }
         """
         let result: Any?
@@ -196,11 +199,16 @@ final class QuotaStore: ObservableObject {
             lastWebDiag = "JS无返回"; return nil
         }
         lastWebDiag = String(text.prefix(40)).replacingOccurrences(of: "\n", with: " ")
-        if text.hasPrefix("ID:"),
-           let firstToken = text.split(separator: " ").first {
-            actionID = String(firstToken.dropFirst(3))
+        var avatar: String?
+        for token in text.split(separator: " ").prefix(3) {
+            if token.hasPrefix("AVATAR:") { avatar = String(token.dropFirst(7)) }
+            if token.hasPrefix("ID:") { actionID = String(token.dropFirst(3)) }
         }
-        return Self.parseSubscription(body: text)
+        var info = Self.parseSubscription(body: text)
+        if info != nil, let avatar, avatar.hasPrefix("http") {
+            info?.avatarURL = avatar
+        }
+        return info
     }
 
     nonisolated private static func cookies(accountID: UUID) async -> [HTTPCookie] {
