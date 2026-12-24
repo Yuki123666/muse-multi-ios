@@ -137,7 +137,7 @@ final class QuotaStore: ObservableObject {
         }
     }
 
-    private func makeRequest(url: URL, cookieHeader: String) -> URLRequest {
+    nonisolated private func makeRequest(url: URL, cookieHeader: String) -> URLRequest {
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
@@ -151,7 +151,7 @@ final class QuotaStore: ObservableObject {
         return request
     }
 
-    private func session() -> URLSession {
+    nonisolated private func session() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
@@ -200,8 +200,7 @@ final class QuotaStore: ObservableObject {
             for path in scriptPaths {
                 group.addTask {
                     guard let url = URL(string: "https://muse.ai" + path),
-                          let session = await self.session()
-                          let (jsData, _) = try? await session.data(
+                          let (jsData, _) = try? await self.session().data(
                               for: self.makeRequest(url: url, cookieHeader: cookieHeader)),
                           let js = String(data: jsData, encoding: .utf8)
                     else { return nil }
