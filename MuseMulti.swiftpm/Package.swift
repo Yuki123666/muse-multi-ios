@@ -16,6 +16,7 @@ let package = Package(
             displayVersion: "1.0",
             bundleVersion: "1",
             accentColor: .presetColor(.blue),
+            appIcon: .asset("AppIcon"),
             supportedDeviceFamilies: [.phone, .pad],
             supportedInterfaceOrientations: [
                 .portrait,
@@ -28,7 +29,8 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "AppModule",
-            path: "Sources/AppModule"
+            path: "Sources/AppModule",
+            resources: [.process("Assets.xcassets")]
         )
     ]
 )
