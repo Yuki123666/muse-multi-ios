@@ -424,14 +424,15 @@ struct ContentView: View {
                     Text("账号")
                 }
             }
-            VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
                 Text(account.name)
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 if let quota = quotaStore.quota(for: account.id) {
                     Text(quota.capsuleText)
                         .font(.caption2)
                         .foregroundStyle(quota.isDepleted ? Color.red : Color.secondary)
+                        .lineLimit(1)
                 }
             }
             Spacer()
@@ -491,8 +492,8 @@ struct ContentView: View {
                 Image(systemName: "ellipsis.circle")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
     }
 
     private var accountBar: some View {
@@ -508,7 +509,7 @@ struct ContentView: View {
                                 .fill(accountColors[account.colorIndex % accountColors.count])
                                 .frame(width: 8, height: 8)
                             Text(account.name)
-                                .font(.subheadline)
+                                .font(.caption.weight(.medium))
                                 .lineLimit(1)
                             if let quota = quotaStore.quota(for: account.id) {
                                 Text(quota.capsuleText)
@@ -518,8 +519,8 @@ struct ContentView: View {
                                     .lineLimit(1)
                             }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
                         .background(
                             account.id == selectedAccount?.id
                                 ? Color.accentColor.opacity(0.18)
@@ -530,8 +531,8 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
         }
     }
 
