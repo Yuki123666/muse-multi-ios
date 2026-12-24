@@ -79,8 +79,11 @@ final class QuotaStore: ObservableObject {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        for account in accounts {
-            quotas[account.id] = await fetchQuota(accountID: account.id)
+        await withTaskGroup(of: (UUID, QuotaInfo).self) { group in
+            for account in accounts {
+                group.addTask { (account.id, await self.fetchQuota(accountID: account.id)) }
+            }
+            for await (id, info) in group { quotas[id] = info }
         }
     }
 
@@ -136,7 +139,7 @@ final class QuotaStore: ObservableObject {
 
     private func makeRequest(url: URL, cookieHeader: String) -> URLRequest {
         var request = URLRequest(url: url)
-        request.timeoutInterval = 15
+        request.timeoutInterval = 8
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         request.setValue("https://muse.ai", forHTTPHeaderField: "Origin")
         request.setValue("https://muse.ai/", forHTTPHeaderField: "Referer")
@@ -188,21 +191,27 @@ final class QuotaStore: ObservableObject {
             let path = String(tail[..<end])
             if path.hasSuffix(".js"), !scriptPaths.contains(path) {
                 scriptPaths.append(path)
-                if scriptPaths.count >= 12 { break }
+                if scriptPaths.count >= 40 { break }
             }
             rest = tail[end...]
         }
 
-        for path in scriptPaths {
-            guard let url = URL(string: "https://muse.ai" + path),
-                  let (jsData, _) = try? await session().data(
-                      for: makeRequest(url: url, cookieHeader: cookieHeader)),
-                  let js = String(data: jsData, encoding: .utf8),
-                  let id = Self.extractActionID(fromScript: js)
-            else { continue }
-            return id
+        return await withTaskGroup(of: String?.self) { group in
+            for path in scriptPaths {
+                group.addTask {
+                    guard let url = URL(string: "https://muse.ai" + path),
+                          let (jsData, _) = try? await self.session().data(
+                              for: self.makeRequest(url: url, cookieHeader: cookieHeader)),
+                          let js = String(data: jsData, encoding: .utf8)
+                    else { return nil }
+                    return Self.extractActionID(fromScript: js)
+                }
+            }
+            for await id in group {
+                if let id { group.cancelAll(); return id }
+            }
+            return nil
         }
-        return nil
     }
 
     static func extractActionID(fromScript js: String) -> String? {
