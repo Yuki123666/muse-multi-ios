@@ -146,7 +146,7 @@ final class QuotaStore: ObservableObject {
         for (const path of [...new Set(paths)].slice(0, 60)) {
           try {
             const txt = await (await fetch(path)).text();
-            const m = txt.match(/createServerReference\)?\("([0-9a-f]{32,64})"[^)]*"fetchSubscriptionAction"\)/);
+            const m = txt.match(/createServerReference\\\)?\\("([0-9a-f]{32,64})"[^)]*"fetchSubscriptionAction"\\)/);
             if (m) { actionId = m[1]; break; }
           } catch (e) {}
         }
