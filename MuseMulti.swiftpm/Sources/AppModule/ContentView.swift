@@ -431,7 +431,7 @@ struct ContentView: View {
                 if let quota = quotaStore.quota(for: account.id) {
                     Text(quota.capsuleText)
                         .font(.caption2)
-                        .foregroundStyle(quota.isDepleted ? .red : .secondary)
+                        .foregroundStyle(quota.isDepleted ? Color.red : Color.secondary)
                 }
             }
             Spacer()
