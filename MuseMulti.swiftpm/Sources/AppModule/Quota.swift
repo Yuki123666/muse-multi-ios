@@ -143,6 +143,7 @@ final class QuotaStore: ObservableObject {
             lastWebDiag = "网址\(webView.url?.host ?? "空")"; return nil
         }
         let script = """
+        try {
         const paths = [...document.querySelectorAll('script[src]')]
           .map(s => new URL(s.src).pathname)
           .filter(p => p.includes('/_next/static/') && p.endsWith('.js'));
@@ -165,6 +166,7 @@ final class QuotaStore: ObservableObject {
           body: '[{"includeAgreement":true}]'
         });
         return 'ID:' + actionId + '\nSTATUS:' + resp.status + '\n' + (await resp.text());
+        } catch (e) { return 'JSERR:' + (e && e.message ? e.message : String(e)); }
         """
         let result: Any?
         do {
