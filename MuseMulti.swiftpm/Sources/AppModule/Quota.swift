@@ -114,18 +114,19 @@ final class QuotaStore: ObservableObject {
             .map { "\($0.name)=\($0.value)" }
             .joined(separator: "; ")
 
-        if let info = await postSubscription(cookieHeader: cookieHeader, actionID: actionID) {
-            return info
-        }
+        let first = await postSubscription(cookieHeader: cookieHeader, actionID: actionID)
+        if let info = first.info { return info }
         // Action id may have rotated with a muse.ai deploy: rediscover.
-        if let fresh = await discoverActionID(cookieHeader: cookieHeader),
-           fresh != actionID {
-            actionID = fresh
-            if let info = await postSubscription(cookieHeader: cookieHeader, actionID: fresh) {
-                return info
-            }
+        guard let fresh = await discoverActionID(cookieHeader: cookieHeader) else {
+            return QuotaInfo(error: "失败·\(first.diag)+无新ID", fetchedAt: Date())
         }
-        return QuotaInfo(error: "查询失败", fetchedAt: Date())
+        if fresh == actionID {
+            return QuotaInfo(error: "失败·\(first.diag)+ID未变", fetchedAt: Date())
+        }
+        actionID = fresh
+        let second = await postSubscription(cookieHeader: cookieHeader, actionID: fresh)
+        if let info = second.info { return info }
+        return QuotaInfo(error: "失败·\(second.diag)", fetchedAt: Date())
     }
 
     nonisolated private static func cookies(accountID: UUID) async -> [HTTPCookie] {
@@ -158,8 +159,9 @@ final class QuotaStore: ObservableObject {
         return URLSession(configuration: config)
     }
 
-    private func postSubscription(cookieHeader: String, actionID: String) async -> QuotaInfo? {
-        guard let url = URL(string: "https://muse.ai/") else { return nil }
+    private func postSubscription(cookieHeader: String, actionID: String) async
+        -> (info: QuotaInfo?, diag: String) {
+        guard let url = URL(string: "https://muse.ai/") else { return (nil, "URL") }
         var request = makeRequest(url: url, cookieHeader: cookieHeader)
         request.httpMethod = "POST"
         request.setValue("text/x-component", forHTTPHeaderField: "Accept")
@@ -167,12 +169,23 @@ final class QuotaStore: ObservableObject {
         request.setValue(actionID, forHTTPHeaderField: "Next-Action")
         request.httpBody = Data("[{\"includeAgreement\":true}]".utf8)
 
-        guard let (data, response) = try? await session().data(for: request),
-              let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode),
-              let body = String(data: data, encoding: .utf8)
-        else { return nil }
-        return Self.parseSubscription(body: body)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session().data(for: request)
+        } catch {
+            return (nil, "网络\((error as NSError).code)")
+        }
+        guard let http = response as? HTTPURLResponse else { return (nil, "无响应") }
+        guard (200..<300).contains(http.statusCode) else {
+            return (nil, "HTTP\(http.statusCode)")
+        }
+        guard let body = String(data: data, encoding: .utf8) else {
+            return (nil, "非文本\(data.count)B")
+        }
+        if let info = Self.parseSubscription(body: body) { return (info, "OK") }
+        let hasSub = body.contains("subscription") ? "有sub" : "无sub"
+        return (nil, "解析\(body.count)字·\(hasSub)")
     }
 
     /// Find the current fetchSubscriptionAction id in muse.ai JS bundles.
