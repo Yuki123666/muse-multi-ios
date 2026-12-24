@@ -200,7 +200,8 @@ final class QuotaStore: ObservableObject {
             for path in scriptPaths {
                 group.addTask {
                     guard let url = URL(string: "https://muse.ai" + path),
-                          let (jsData, _) = try? await self.session().data(
+                          let session = await self.session()
+                          let (jsData, _) = try? await session.data(
                               for: self.makeRequest(url: url, cookieHeader: cookieHeader)),
                           let js = String(data: jsData, encoding: .utf8)
                     else { return nil }
