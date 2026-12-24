@@ -412,8 +412,10 @@ struct ContentView: View {
             Divider()
             WebViewContainer(webView: store.webView(for: account))
                 .id(account.id)
-            Divider()
-            accountBar
+            if !hideAccountBar {
+                Divider()
+                accountBar
+            }
         }
     }
 
@@ -465,6 +467,9 @@ struct ContentView: View {
                     Task { await quotaStore.refreshAll(accounts: accounts) }
                 } label: {
                     Label("刷新额度", systemImage: "gauge.with.needle")
+                }
+                Toggle(isOn: $hideAccountBar) {
+                    Label("隐藏底部切号栏", systemImage: "eye.slash")
                 }
                 Toggle(isOn: $sortByQuota) {
                     Label("按额度排序", systemImage: "arrow.up.arrow.down")
