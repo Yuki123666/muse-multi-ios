@@ -107,7 +107,12 @@ final class QuotaStore: ObservableObject {
     // MARK: One account
 
     private func fetchQuota(accountID: UUID) async -> QuotaInfo {
-        let cookies = await Self.cookies(accountID: accountID)
+        // On cold launch the cookie store may not be readable yet; retry.
+        var cookies = await Self.cookies(accountID: accountID)
+        for _ in 0..<3 where !cookies.contains(where: { $0.name == "hatch_sess" }) {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            cookies = await Self.cookies(accountID: accountID)
+        }
         let museCookies = cookies.filter {
             $0.domain.contains("muse.ai") || $0.domain.contains("meta.com")
         }
@@ -138,6 +143,10 @@ final class QuotaStore: ObservableObject {
     private func fetchViaWebView(accountID: UUID) async -> QuotaInfo? {
         guard let webView = webViewProvider?(accountID) else {
             lastWebDiag = "无网页"; return nil
+        }
+        // Wait for the page to finish loading before running JS in it.
+        for _ in 0..<16 where webView.isLoading {
+            try? await Task.sleep(nanoseconds: 500_000_000)
         }
         guard webView.url?.host?.contains("muse.ai") == true else {
             lastWebDiag = "网址\(webView.url?.host ?? "空")"; return nil
