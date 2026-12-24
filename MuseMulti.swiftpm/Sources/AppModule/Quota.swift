@@ -147,13 +147,21 @@ final class QuotaStore: ObservableObject {
         const paths = [...document.querySelectorAll('script[src]')]
           .map(s => new URL(s.src).pathname)
           .filter(p => p.includes('/_next/static/') && p.endsWith('.js'));
+        const uniq = [...new Set(paths)];
         let actionId = null;
-        for (const path of [...new Set(paths)].slice(0, 60)) {
-          try {
-            const txt = await (await fetch(path)).text();
-            const m = txt.match(/createServerReference[)]?[(]"([0-9a-f]{32,64})"[^)]*"fetchSubscriptionAction"[)]/);
+        const re = /createServerReference[)]?[(]"([0-9a-f]{32,64})"[^)]*"fetchSubscriptionAction"[)]/;
+        for (const el of document.querySelectorAll('script:not([src])')) {
+          const m = (el.textContent || '').match(re);
+          if (m) { actionId = m[1]; break; }
+        }
+        for (let i = 0; i < uniq.length && !actionId; i += 20) {
+          const texts = await Promise.all(uniq.slice(i, i + 20).map(async path => {
+            try { return await (await fetch(path)).text(); } catch (e) { return ''; }
+          }));
+          for (const txt of texts) {
+            const m = txt.match(re);
             if (m) { actionId = m[1]; break; }
-          } catch (e) {}
+          }
         }
         if (!actionId) return 'NOID:' + paths.length;
         const resp = await fetch('/', {
