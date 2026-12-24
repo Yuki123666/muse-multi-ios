@@ -62,6 +62,7 @@ final class QuotaStore: ObservableObject {
     /// Set by the view: gives the account's live web view, so the quota
     /// request can run inside the page (same origin, real browser TLS).
     var webViewProvider: ((UUID) -> WKWebView?)?
+    private var lastWebDiag = "未试"
     @Published private(set) var isRefreshing = false
 
     private let actionIDKey = "musemulti.quota.actionID.v1"
@@ -122,7 +123,7 @@ final class QuotaStore: ObservableObject {
         if let info = first.info { return info }
         // Action id may have rotated with a muse.ai deploy: rediscover.
         guard let fresh = await discoverActionID(cookieHeader: cookieHeader) else {
-            return QuotaInfo(error: "失败·\(first.diag)+无新ID", fetchedAt: Date())
+            return QuotaInfo(error: "失败·\(first.diag)·网页:\(lastWebDiag)", fetchedAt: Date())
         }
         if fresh == actionID {
             return QuotaInfo(error: "失败·\(first.diag)+ID未变", fetchedAt: Date())
@@ -135,9 +136,12 @@ final class QuotaStore: ObservableObject {
 
     /// Run discovery + subscription POST inside the account's web page.
     private func fetchViaWebView(accountID: UUID) async -> QuotaInfo? {
-        guard let webView = webViewProvider?(accountID),
-              webView.url?.host?.contains("muse.ai") == true
-        else { return nil }
+        guard let webView = webViewProvider?(accountID) else {
+            lastWebDiag = "无网页"; return nil
+        }
+        guard webView.url?.host?.contains("muse.ai") == true else {
+            lastWebDiag = "网址\(webView.url?.host ?? "空")"; return nil
+        }
         let script = """
         const paths = [...document.querySelectorAll('script[src]')]
           .map(s => new URL(s.src).pathname)
@@ -162,10 +166,17 @@ final class QuotaStore: ObservableObject {
         });
         return 'ID:' + actionId + '\nSTATUS:' + resp.status + '\n' + (await resp.text());
         """
-        guard let result = try? await webView.callAsyncJavaScript(
-                script, arguments: [:], in: nil, contentWorld: .page),
-              let text = result as? String
-        else { return nil }
+        let result: Any?
+        do {
+            result = try await webView.callAsyncJavaScript(
+                script, arguments: [:], in: nil, contentWorld: .page)
+        } catch {
+            lastWebDiag = "JS错\((error as NSError).code)"; return nil
+        }
+        guard let text = result as? String else {
+            lastWebDiag = "JS无返回"; return nil
+        }
+        lastWebDiag = String(text.prefix(40)).replacingOccurrences(of: "\n", with: " ")
         if text.hasPrefix("ID:"),
            let firstLine = text.split(separator: "\n").first {
             actionID = String(firstLine.dropFirst(3))
