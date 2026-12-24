@@ -128,7 +128,7 @@ final class QuotaStore: ObservableObject {
         return QuotaInfo(error: "查询失败", fetchedAt: Date())
     }
 
-    private static func cookies(accountID: UUID) async -> [HTTPCookie] {
+    nonisolated private static func cookies(accountID: UUID) async -> [HTTPCookie] {
         let store = WKWebsiteDataStore(forIdentifier: accountID).httpCookieStore
         return await withCheckedContinuation { continuation in
             store.getAllCookies { cookies in
@@ -214,7 +214,7 @@ final class QuotaStore: ObservableObject {
         }
     }
 
-    static func extractActionID(fromScript js: String) -> String? {
+    nonisolated static func extractActionID(fromScript js: String) -> String? {
         guard let pos = js.range(of: "fetchSubscriptionAction") else { return nil }
         let windowStart = js.index(pos.lowerBound, offsetBy: -220, limitedBy: js.startIndex)
             ?? js.startIndex
@@ -233,7 +233,7 @@ final class QuotaStore: ObservableObject {
 
     // MARK: RSC parsing
 
-    static func parseSubscription(body: String) -> QuotaInfo? {
+    nonisolated static func parseSubscription(body: String) -> QuotaInfo? {
         for line in body.split(separator: "\n") {
             guard let start = line.firstIndex(where: { $0 == "{" || $0 == "[" }),
                   let data = String(line[start...]).data(using: .utf8),
@@ -245,7 +245,7 @@ final class QuotaStore: ObservableObject {
         return nil
     }
 
-    private static func findSubscription(in value: Any, depth: Int) -> QuotaInfo? {
+    nonisolated private static func findSubscription(in value: Any, depth: Int) -> QuotaInfo? {
         guard depth <= 4 else { return nil }
         if let info = mapSubscription(value) { return info }
         if let dict = value as? [String: Any] {
@@ -260,7 +260,7 @@ final class QuotaStore: ObservableObject {
         return nil
     }
 
-    private static func mapSubscription(_ value: Any) -> QuotaInfo? {
+    nonisolated private static func mapSubscription(_ value: Any) -> QuotaInfo? {
         guard let dict = value as? [String: Any] else { return nil }
         let sub: [String: Any]
         if let nested = dict["subscription"] as? [String: Any],
