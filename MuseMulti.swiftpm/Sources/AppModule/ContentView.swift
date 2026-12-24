@@ -195,6 +195,10 @@ struct ContentView: View {
         }
         .onAppear {
             loadAccounts()
+            quotaStore.webViewProvider = { [weak store] accountID in
+                accounts.first(where: { $0.id == accountID })
+                    .map { store?.webView(for: $0) } ?? nil
+            }
             store.onPageFinished = { accountID in
                 if let account = accounts.first(where: { $0.id == accountID }) {
                     Task { await quotaStore.refresh(account: account) }

@@ -59,6 +59,9 @@ struct QuotaInfo: Equatable {
 @MainActor
 final class QuotaStore: ObservableObject {
     @Published private(set) var quotas: [UUID: QuotaInfo] = [:]
+    /// Set by the view: gives the account's live web view, so the quota
+    /// request can run inside the page (same origin, real browser TLS).
+    var webViewProvider: ((UUID) -> WKWebView?)?
     @Published private(set) var isRefreshing = false
 
     private let actionIDKey = "musemulti.quota.actionID.v1"
@@ -114,6 +117,7 @@ final class QuotaStore: ObservableObject {
             .map { "\($0.name)=\($0.value)" }
             .joined(separator: "; ")
 
+        if let info = await fetchViaWebView(accountID: accountID) { return info }
         let first = await postSubscription(cookieHeader: cookieHeader, actionID: actionID)
         if let info = first.info { return info }
         // Action id may have rotated with a muse.ai deploy: rediscover.
@@ -127,6 +131,46 @@ final class QuotaStore: ObservableObject {
         let second = await postSubscription(cookieHeader: cookieHeader, actionID: fresh)
         if let info = second.info { return info }
         return QuotaInfo(error: "失败·\(second.diag)", fetchedAt: Date())
+    }
+
+    /// Run discovery + subscription POST inside the account's web page.
+    private func fetchViaWebView(accountID: UUID) async -> QuotaInfo? {
+        guard let webView = webViewProvider?(accountID),
+              webView.url?.host?.contains("muse.ai") == true
+        else { return nil }
+        let script = """
+        const paths = [...document.querySelectorAll('script[src]')]
+          .map(s => new URL(s.src).pathname)
+          .filter(p => p.includes('/_next/static/') && p.endsWith('.js'));
+        let actionId = null;
+        for (const path of [...new Set(paths)].slice(0, 60)) {
+          try {
+            const txt = await (await fetch(path)).text();
+            const m = txt.match(/createServerReference\)?\("([0-9a-f]{32,64})"[^)]*"fetchSubscriptionAction"\)/);
+            if (m) { actionId = m[1]; break; }
+          } catch (e) {}
+        }
+        if (!actionId) return 'NOID:' + paths.length;
+        const resp = await fetch('/', {
+          method: 'POST',
+          headers: {
+            'Accept': 'text/x-component',
+            'Content-Type': 'text/plain;charset=UTF-8',
+            'Next-Action': actionId
+          },
+          body: '[{"includeAgreement":true}]'
+        });
+        return 'ID:' + actionId + '\nSTATUS:' + resp.status + '\n' + (await resp.text());
+        """
+        guard let result = try? await webView.callAsyncJavaScript(
+                script, arguments: [:], in: nil, contentWorld: .page),
+              let text = result as? String
+        else { return nil }
+        if text.hasPrefix("ID:"),
+           let firstLine = text.split(separator: "\n").first {
+            actionID = String(firstLine.dropFirst(3))
+        }
+        return Self.parseSubscription(body: text)
     }
 
     nonisolated private static func cookies(accountID: UUID) async -> [HTTPCookie] {
