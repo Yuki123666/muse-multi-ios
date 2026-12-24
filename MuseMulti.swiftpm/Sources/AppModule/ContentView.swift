@@ -144,6 +144,7 @@ struct ContentView: View {
     @StateObject private var store = WebViewStore()
     @StateObject private var quotaStore = QuotaStore()
     @State private var sortByQuota = false
+    @AppStorage("musemulti.hideAccountBar") private var hideAccountBar = false
     @State private var showingQuotaDetail = false
     @State private var accounts: [Account] = []
     @State private var selectedID: UUID?
