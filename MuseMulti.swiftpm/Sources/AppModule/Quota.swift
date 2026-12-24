@@ -236,8 +236,16 @@ final class QuotaStore: ObservableObject {
     }
 
     nonisolated static func extractActionID(fromScript js: String) -> String? {
+        // Whole-file regex first: createServerReference)("hex",...,"fetchSubscriptionAction")
+        let pattern = "createServerReference\\\\)?\\(\"([0-9a-f]{32,64})\"[^)]*\"fetchSubscriptionAction\""
+        if let regex = try? NSRegularExpression(pattern: pattern),
+           let match = regex.firstMatch(
+               in: js, range: NSRange(js.startIndex..., in: js)),
+           let range = Range(match.range(at: 1), in: js) {
+            return String(js[range])
+        }
         guard let pos = js.range(of: "fetchSubscriptionAction") else { return nil }
-        let windowStart = js.index(pos.lowerBound, offsetBy: -220, limitedBy: js.startIndex)
+        let windowStart = js.index(pos.lowerBound, offsetBy: -600, limitedBy: js.startIndex)
             ?? js.startIndex
         var slice = String(js[windowStart..<pos.lowerBound])
         if let ref = slice.range(of: "createServerReference", options: .backwards) {
