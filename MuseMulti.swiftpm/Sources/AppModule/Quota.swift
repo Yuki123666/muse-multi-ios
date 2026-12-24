@@ -165,7 +165,7 @@ final class QuotaStore: ObservableObject {
           },
           body: '[{"includeAgreement":true}]'
         });
-        return 'ID:' + actionId + '\nSTATUS:' + resp.status + '\n' + (await resp.text());
+        return 'ID:' + actionId + ' STATUS:' + resp.status + ' ' + (await resp.text());
         } catch (e) { return 'JSERR:' + (e && e.message ? e.message : String(e)); }
         """
         let result: Any?
@@ -180,8 +180,8 @@ final class QuotaStore: ObservableObject {
         }
         lastWebDiag = String(text.prefix(40)).replacingOccurrences(of: "\n", with: " ")
         if text.hasPrefix("ID:"),
-           let firstLine = text.split(separator: "\n").first {
-            actionID = String(firstLine.dropFirst(3))
+           let firstToken = text.split(separator: " ").first {
+            actionID = String(firstToken.dropFirst(3))
         }
         return Self.parseSubscription(body: text)
     }
