@@ -203,7 +203,7 @@ struct ContentView: View {
             // Auto quota once, delayed + serial queue (immediate parallel
             // fetch on launch crashed).
             Task {
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
                 await quotaStore.refreshAll(accounts: accounts)
             }
         }

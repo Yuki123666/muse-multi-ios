@@ -178,13 +178,13 @@ final class QuotaStore: ObservableObject {
         guard webView.url?.host?.contains("muse.ai") == true else {
             lastWebDiag = "网址\(webView.url?.host ?? "空")"; return nil
         }
-        let script = """
+        let script = "const cachedActionID = '\(actionID)';\n" + """
         try {
         const paths = [...document.querySelectorAll('script[src]')]
           .map(s => new URL(s.src).pathname)
           .filter(p => p.includes('/_next/static/') && p.endsWith('.js'));
         const uniq = [...new Set(paths)];
-        let actionId = null;
+        let actionId = cachedActionID;
         const re = /createServerReference[)]?[(]"([0-9a-f]{32,64})"[^)]*"fetchSubscriptionAction"[)]/;
         for (const el of document.querySelectorAll('script:not([src])')) {
           const m = (el.textContent || '').match(re);
@@ -210,11 +210,7 @@ final class QuotaStore: ObservableObject {
           body: '[{"includeAgreement":true}]'
         });
         const imgs = [...document.querySelectorAll('img')].map(i => i.currentSrc || i.src).filter(Boolean);
-        const bgs = [...document.querySelectorAll('*')].slice(0, 800)
-          .map(e => getComputedStyle(e).backgroundImage || '')
-          .filter(u => u.includes('url('))
-          .map(u => u.slice(u.indexOf('url(') + 4, u.lastIndexOf(')')).replace(/["']/g, ''));
-        const all = [...imgs, ...bgs].filter(u => u.startsWith('http'));
+        const all = imgs.filter(u => u.startsWith('http'));
         const avatar = all.find(u => u.includes('avatar')) || all[0] || '';
         return 'AVATAR:' + encodeURIComponent(avatar) + ' ID:' + actionId + ' STATUS:' + resp.status + ' ' + (await resp.text());
         } catch (e) { return 'JSERR:' + (e && e.message ? e.message : String(e)); }
