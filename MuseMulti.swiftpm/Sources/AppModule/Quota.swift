@@ -209,8 +209,13 @@ final class QuotaStore: ObservableObject {
           },
           body: '[{"includeAgreement":true}]'
         });
-        const imgs = [...document.querySelectorAll('img')].map(i => i.src).filter(Boolean);
-        const avatar = imgs.find(u => u.includes('avatar')) || imgs[0] || '';
+        const imgs = [...document.querySelectorAll('img')].map(i => i.currentSrc || i.src).filter(Boolean);
+        const bgs = [...document.querySelectorAll('*')].slice(0, 800)
+          .map(e => getComputedStyle(e).backgroundImage || '')
+          .filter(u => u.includes('url('))
+          .map(u => u.slice(u.indexOf('url(') + 4, u.lastIndexOf(')')).replace(/["']/g, ''));
+        const all = [...imgs, ...bgs].filter(u => u.startsWith('http'));
+        const avatar = all.find(u => u.includes('avatar')) || all[0] || '';
         return 'AVATAR:' + encodeURIComponent(avatar) + ' ID:' + actionId + ' STATUS:' + resp.status + ' ' + (await resp.text());
         } catch (e) { return 'JSERR:' + (e && e.message ? e.message : String(e)); }
         """
