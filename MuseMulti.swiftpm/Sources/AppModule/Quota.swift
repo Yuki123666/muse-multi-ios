@@ -65,6 +65,14 @@ final class QuotaStore: ObservableObject {
     var webViewProvider: ((UUID) -> WKWebView?)?
     private var lastWebDiag = "未试"
     @Published private(set) var isRefreshing = false
+    /// Tail of the serial fetch queue: every quota fetch, however it was
+    /// triggered, runs one at a time. Page-load callbacks used to bypass
+    /// refreshAll's sequencing and run JS in several web views at once,
+    /// which is when the home screen crashed on refresh.
+    private var fetchTail: Task<QuotaInfo, Never>?
+    /// Accounts with a fetch already queued or running, so duplicate
+    /// triggers (page finished + manual refresh) coalesce into one.
+    private var inFlight: Set<UUID> = []
 
     private let actionIDKey = "musemulti.quota.actionID.v1"
     /// Fallback id seen in muse.ai bundles; rediscovery replaces it.
@@ -85,9 +93,22 @@ final class QuotaStore: ObservableObject {
         isRefreshing = true
         defer { isRefreshing = false }
         // Sequential: parallel JS in several web views crashes on refresh.
-        for account in accounts {
-            quotas[account.id] = await fetchQuota(accountID: account.id)
+        for account in accounts where !inFlight.contains(account.id) {
+            inFlight.insert(account.id)
+            quotas[account.id] = await enqueueFetch(accountID: account.id)
+            inFlight.remove(account.id)
         }
+    }
+
+    /// Queue one fetch behind every fetch already queued or running.
+    private func enqueueFetch(accountID: UUID) async -> QuotaInfo {
+        let previous = fetchTail
+        let task = Task { @MainActor in
+            _ = await previous?.value
+            return await self.fetchQuota(accountID: accountID)
+        }
+        fetchTail = task
+        return await task.value
     }
 
     /// Refresh one account, throttled: page-load callbacks call this often,
@@ -100,7 +121,10 @@ final class QuotaStore: ObservableObject {
            Date().timeIntervalSince(fetchedAt) < 600 {
             return
         }
-        quotas[account.id] = await fetchQuota(accountID: account.id)
+        guard !inFlight.contains(account.id) else { return }
+        inFlight.insert(account.id)
+        quotas[account.id] = await enqueueFetch(accountID: account.id)
+        inFlight.remove(account.id)
     }
 
     // MARK: One account

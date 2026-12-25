@@ -200,12 +200,8 @@ struct ContentView: View {
                 accounts.first(where: { $0.id == accountID })
                     .map { store?.webView(for: $0) } ?? nil
             }
-            store.onPageFinished = { accountID in
-                if let account = accounts.first(where: { $0.id == accountID }) {
-                    Task { await quotaStore.refresh(account: account) }
-                }
-            }
-            Task { await quotaStore.refreshAll(accounts: accounts) }
+            // No auto quota fetch on launch/page-load: it crashed on open.
+            // Quota refreshes only when the user taps refresh.
         }
         .sheet(isPresented: $showingQuotaDetail) { quotaDetailSheet }
         .alert("重命名账号", isPresented: $showingRename) {
