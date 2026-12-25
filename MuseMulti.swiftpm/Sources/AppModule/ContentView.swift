@@ -319,13 +319,11 @@ struct ContentView: View {
                 HStack(spacing: 12) {
                     ZStack {
                         Circle().fill(color.opacity(0.16))
-                        if let avatar = quota?.avatarURL, let url = URL(string: avatar) {
-                            AsyncImage(url: url) { image in
-                                image.resizable().scaledToFill()
-                            } placeholder: {
-                                Image(systemName: "person.fill").foregroundStyle(color)
-                            }
-                            .clipShape(Circle())
+                        if quota?.isLoggedIn == true,
+                           let path = Bundle.module.path(forResource: "muse-avatar", ofType: "png"),
+                           let ui = UIImage(contentsOfFile: path) {
+                            Image(uiImage: ui).resizable().scaledToFill()
+                                .clipShape(Circle())
                         } else {
                             Image(systemName: "person.fill")
                                 .foregroundStyle(color)
