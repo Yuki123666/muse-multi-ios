@@ -319,7 +319,7 @@ struct ContentView: View {
                 HStack(spacing: 12) {
                     ZStack {
                         Circle().fill(color.opacity(0.16))
-                        if quota?.isLoggedIn == true,
+                        if quota != nil && quota?.state != .notLoggedIn,
                            let path = Bundle.module.path(forResource: "muse-avatar", ofType: "png"),
                            let ui = UIImage(contentsOfFile: path) {
                             Image(uiImage: ui).resizable().scaledToFill()
