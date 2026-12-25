@@ -168,7 +168,8 @@ final class QuotaStore: ObservableObject {
             lastWebDiag = "无网页"; return nil
         }
         // Wait for the page to finish loading before running JS in it.
-        for _ in 0..<16 where webView.isLoading {
+        for _ in 0..<40 where webView.isLoading
+            || webView.url?.host?.contains("muse.ai") != true {
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
         guard webView.url?.host?.contains("muse.ai") == true else {
