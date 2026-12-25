@@ -200,8 +200,12 @@ struct ContentView: View {
                 accounts.first(where: { $0.id == accountID })
                     .map { store?.webView(for: $0) } ?? nil
             }
-            // No auto quota fetch on launch/page-load: it crashed on open.
-            // Quota refreshes only when the user taps refresh.
+            // Auto quota once, delayed + serial queue (immediate parallel
+            // fetch on launch crashed).
+            Task {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                await quotaStore.refreshAll(accounts: accounts)
+            }
         }
         .sheet(isPresented: $showingQuotaDetail) { quotaDetailSheet }
         .alert("重命名账号", isPresented: $showingRename) {
