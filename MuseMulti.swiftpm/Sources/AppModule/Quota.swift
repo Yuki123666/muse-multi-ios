@@ -175,6 +175,14 @@ final class QuotaStore: ObservableObject {
             || webView.url?.host?.contains("muse.ai") != true {
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
+        if webView.url?.host?.contains("muse.ai") != true {
+            // Page wandered to auth.meta.com etc: go back home and wait.
+            webView.load(URLRequest(url: URL(string: "https://muse.ai/")!))
+            for _ in 0..<40 where webView.isLoading
+                || webView.url?.host?.contains("muse.ai") != true {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
         guard webView.url?.host?.contains("muse.ai") == true else {
             lastWebDiag = "网址\(webView.url?.host ?? "空")"; return nil
         }
