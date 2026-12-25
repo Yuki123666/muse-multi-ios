@@ -130,9 +130,12 @@ final class QuotaStore: ObservableObject {
     // MARK: One account
 
     private func fetchQuota(accountID: UUID) async -> QuotaInfo {
+        // Create/load the account web view first: its cookie store is
+        // empty until the web view exists and the page has loaded.
+        _ = webViewProvider?(accountID)
         // On cold launch the cookie store may not be readable yet; retry.
         var cookies = await Self.cookies(accountID: accountID)
-        for _ in 0..<3 where !cookies.contains(where: { $0.name == "hatch_sess" }) {
+        for _ in 0..<10 where !cookies.contains(where: { $0.name == "hatch_sess" }) {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             cookies = await Self.cookies(accountID: accountID)
         }
