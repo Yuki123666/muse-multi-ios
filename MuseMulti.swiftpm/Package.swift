@@ -30,7 +30,7 @@ let package = Package(
         .executableTarget(
             name: "AppModule",
             path: "Sources/AppModule",
-            resources: [.process("Assets.xcassets")]
+            resources: [.process("Assets.xcassets"), .copy("muse-avatar.png")]
         )
     ]
 )
