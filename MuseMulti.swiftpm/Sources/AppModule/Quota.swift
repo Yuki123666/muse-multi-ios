@@ -84,11 +84,9 @@ final class QuotaStore: ObservableObject {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        await withTaskGroup(of: (UUID, QuotaInfo).self) { group in
-            for account in accounts {
-                group.addTask { (account.id, await self.fetchQuota(accountID: account.id)) }
-            }
-            for await (id, info) in group { quotas[id] = info }
+        // Sequential: parallel JS in several web views crashes on refresh.
+        for account in accounts {
+            quotas[account.id] = await fetchQuota(accountID: account.id)
         }
     }
 
