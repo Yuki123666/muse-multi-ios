@@ -3,7 +3,7 @@ import WebKit
 
 // MARK: - Quota model (feature 2: remaining quota + reset time)
 
-struct QuotaInfo: Equatable {
+struct QuotaInfo: Equatable, Codable {
     /// 0...100, nil when unknown / unlimited.
     var remainingPercent: Double?
     var planLabel: String?
@@ -59,7 +59,23 @@ struct QuotaInfo: Equatable {
 
 @MainActor
 final class QuotaStore: ObservableObject {
-    @Published private(set) var quotas: [UUID: QuotaInfo] = [:]
+    @Published private(set) var quotas: [UUID: QuotaInfo] = [:] {
+        didSet { saveCache() }
+    }
+    private let cacheKey = "musemulti.quota.cache.v1"
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: cacheKey),
+           let cached = try? JSONDecoder().decode([UUID: QuotaInfo].self, from: data) {
+            quotas = cached
+        }
+    }
+
+    private func saveCache() {
+        if let data = try? JSONEncoder().encode(quotas) {
+            UserDefaults.standard.set(data, forKey: cacheKey)
+        }
+    }
     /// Set by the view: gives the account's live web view, so the quota
     /// request can run inside the page (same origin, real browser TLS).
     var webViewProvider: ((UUID) -> WKWebView?)?

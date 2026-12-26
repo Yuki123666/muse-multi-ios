@@ -149,7 +149,7 @@ struct ContentView: View {
     @State private var showingProbe = false
     @State private var accounts: [Account] = []
     @State private var selectedID: UUID?
-    @State private var inChat = false
+    @AppStorage("musemulti.inChat.v1") private var inChat = false
     @State private var showingRename = false
     @State private var renameText = ""
     @State private var renameTargetID: UUID?
