@@ -146,7 +146,6 @@ struct ContentView: View {
     @State private var sortByQuota = false
     @AppStorage("musemulti.hideAccountBar") private var hideAccountBar = false
     @State private var showingQuotaDetail = false
-    @State private var showingProbe = false
     @State private var accounts: [Account] = []
     @State private var selectedID: UUID?
     @AppStorage("musemulti.inChat.v1") private var inChat = false
@@ -209,7 +208,6 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showingQuotaDetail) { quotaDetailSheet }
-        .sheet(isPresented: $showingProbe) { ProbeView(accounts: accounts) }
         .alert("重命名账号", isPresented: $showingRename) {
             TextField("名称", text: $renameText)
             Button("取消", role: .cancel) {}
@@ -268,9 +266,7 @@ struct ContentView: View {
                             Label("额度详情", systemImage: "chart.bar")
                         }
                         Button {
-                            showingProbe = true
                         } label: {
-                            Label("协议探针", systemImage: "waveform.path.ecg")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
