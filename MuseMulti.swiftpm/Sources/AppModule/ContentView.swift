@@ -428,7 +428,7 @@ struct ContentView: View {
                 accountBar
             }
         }
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .bottomTrailing) {
             if hideTopBar {
                 Button {
                     hideTopBar = false
