@@ -265,9 +265,6 @@ struct ContentView: View {
                         } label: {
                             Label("额度详情", systemImage: "chart.bar")
                         }
-                        Button {
-                        } label: {
-                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -364,7 +361,7 @@ struct ContentView: View {
                     }
                     Spacer()
                     if let balance = quota?.topupBalance, balance > 0 {
-                        Text("额外额度 \(Int(balance))")
+                        Text("额外额度 \(Int((balance / 100_000_000).rounded()))亿")
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(Color.blue.opacity(0.12))
@@ -590,7 +587,7 @@ struct ContentView: View {
                         }
                         if let balance = quota.topupBalance, let total = quota.topupTotal,
                            total > 0 {
-                            Text("额外额度 \(Int(balance)) / \(Int(total))")
+                            Text("额外额度 \(Int((balance / 100_000_000).rounded()))亿 / \(Int((total / 100_000_000).rounded()))亿")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
