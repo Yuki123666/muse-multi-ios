@@ -145,6 +145,7 @@ struct ContentView: View {
     @StateObject private var quotaStore = QuotaStore()
     @State private var sortByQuota = false
     @AppStorage("musemulti.hideAccountBar") private var hideAccountBar = false
+    @AppStorage("musemulti.hideTopBar") private var hideTopBar = false
     @State private var showingQuotaDetail = false
     @State private var accounts: [Account] = []
     @State private var selectedID: UUID?
@@ -416,13 +417,28 @@ struct ContentView: View {
 
     private func chatView(account: Account) -> some View {
         VStack(spacing: 0) {
-            chatTopBar(account: account)
-            Divider()
+            if !hideTopBar {
+                chatTopBar(account: account)
+                Divider()
+            }
             WebViewContainer(webView: store.webView(for: account))
                 .id(account.id)
             if !hideAccountBar {
                 Divider()
                 accountBar
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if hideTopBar {
+                Button {
+                    hideTopBar = false
+                } label: {
+                    Image(systemName: "ellipsis.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .padding(8)
+                }
+                .accessibilityLabel("显示顶部栏")
             }
         }
     }
@@ -475,6 +491,9 @@ struct ContentView: View {
                     Task { await quotaStore.refreshAll(accounts: accounts) }
                 } label: {
                     Label("刷新额度", systemImage: "gauge.with.needle")
+                }
+                Toggle(isOn: $hideTopBar) {
+                    Label("隐藏顶部栏", systemImage: "arrow.up.to.line")
                 }
                 Toggle(isOn: $hideAccountBar) {
                     Label("隐藏底部切号栏", systemImage: "eye.slash")
